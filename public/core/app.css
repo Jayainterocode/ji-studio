@@ -143,3 +143,9 @@ button.busy::after{content:"";position:absolute;inset:0;margin:auto;width:18px;h
 .install .main{flex:0 0 auto}
 .auth .install{margin-top:14px}
 @media(max-width:420px){.top-title{display:none}}
+
+/* Pasangan label + isi (kolom info Story) */
+.info-set{border:0;padding:0;margin:16px 0 4px}
+.info-set legend{font-size:14px;font-weight:700;padding:0}
+.info-set .hint{margin:2px 0 4px}
+.pair{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px;margin-top:8px}

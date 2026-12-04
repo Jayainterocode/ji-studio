@@ -46,10 +46,13 @@ function header(c, a, d, logo) {
   c.textAlign = 'left'; spacing(c, '0px'); c.globalAlpha = 1;
 }
 
-// Baris 1 tetap "PENGANTARAN"; baris 2 dari form (kosong = satu baris saja).
+// Judul dua baris dari form (mis. PENGERJAAN / PLAFON PVC). Baris 2 kosong = satu baris; dua-duanya kosong = tanpa banner.
 function banner(c, t, d) {
   let fs = 72; c.font = font(900, fs);
-  const l1 = 'PENGANTARAN', l2 = String(d.judul2 || '').toUpperCase(), padX = 44, padY = 34, rows = l2 ? 2 : 1;
+  let l1 = String(d.judul1 || '').toUpperCase(), l2 = String(d.judul2 || '').toUpperCase();
+  if (!l1) { l1 = l2; l2 = ''; }
+  if (!l1) return null;
+  const padX = 44, padY = 34, rows = l2 ? 2 : 1;
   let tw = Math.max(c.measureText(l1).width, c.measureText(l2).width);
   const maxBox = W - 2 * M - 150;
   if (tw + padX * 2 > maxBox) { fs = Math.floor(fs * (maxBox - padX * 2) / tw); c.font = font(900, fs); tw = Math.max(c.measureText(l1).width, c.measureText(l2).width); }
@@ -85,8 +88,11 @@ function speedLines(c, t, b) {
 }
 
 function infoBar(c, t, d) {
-  const cols = [['Tujuan', d.tujuan], ['Muatan', d.muatan], ['Tanggal', d.tanggal]];
-  const bw = W - 2 * M, cw = bw / 3, inner = cw - 40;
+  // Kolom info fleksibel (1–3); kolom tanpa isi tidak digambar, bar hilang bila semua kosong.
+  const cols = (d.info || []).filter(x => x.value).slice(0, 3).map(x => [x.label || '', x.value]);
+  const n = cols.length;
+  if (!n) return;
+  const bw = W - 2 * M, cw = bw / n, inner = cw - 40;
   let vs = 34, lines;
   for (; vs >= 24; vs -= 2) { c.font = font(800, vs); lines = cols.map(x => wrap(c, x[1], inner)); if (lines.every(l => l.length <= 2 && l.every(s => c.measureText(s).width <= inner))) break; }
   lines = lines.map(l => l.slice(0, 2));
@@ -98,7 +104,7 @@ function infoBar(c, t, d) {
   c.fillStyle = C.dk; c.beginPath(); c.roundRect(M, by + off, bw, bh, 28); c.fill();
   c.lineWidth = 2; c.strokeStyle = C.wh; c.beginPath(); c.roundRect(M + 1, by + off + 1, bw - 2, bh - 2, 27); c.stroke();
   c.strokeStyle = 'rgba(255,255,255,.35)';
-  for (let i = 1; i < 3; i++) { c.beginPath(); c.moveTo(M + cw * i, by + off + 26); c.lineTo(M + cw * i, by + off + bh - 26); c.stroke(); }
+  for (let i = 1; i < n; i++) { c.beginPath(); c.moveTo(M + cw * i, by + off + 26); c.lineTo(M + cw * i, by + off + bh - 26); c.stroke(); }
   cols.forEach((col, i) => {
     const kc = outCubic(p(t, 1 + i * .1, 1.3 + i * .1)); if (!kc) return;
     const x = M + cw * i + 20, y = by + off + 34 + (1 - kc) * 24;
@@ -133,7 +139,7 @@ export function createRenderer() {
       lc.setTransform(1, 0, 0, 1, 0, 0); lc.clearRect(0, 0, cw, ch); lc.setTransform(s, 0, 0, s, 0, 0);
       const a = p(t, 0, .4);
       gradients(lc, a); header(lc, a, o.data, o.logo);
-      speedLines(lc, t, banner(lc, t, o.data)); infoBar(lc, t, o.data);
+      const b = banner(lc, t, o.data); if (b) speedLines(lc, t, b); infoBar(lc, t, o.data);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = fade; ctx.drawImage(layer, 0, 0); ctx.globalAlpha = 1;
       ctx.setTransform(s, 0, 0, s, 0, 0);
     }

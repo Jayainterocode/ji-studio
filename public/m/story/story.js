@@ -1,4 +1,4 @@
-// Modul Story Pengantaran: form + pratinjau + ekspor.
+// Modul Story Video: pengantaran atau pengerjaan proyek. Form + pratinjau + ekspor.
 import { store } from '../../core/store.js';
 import { QUALITY, defaultQuality, isLowEnd, audioSupported } from '../../core/device.js';
 import { canShareFile, shareFile, downloadFile, slug } from '../../core/save.js';
@@ -9,12 +9,17 @@ mountUserMenu(await requireUser());
 
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024, MAX_VIDEO_SEC = 60, MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-const DEF = { judul2: 'BAJA RINGAN', tujuan: 'Kabanjahe', muatan: 'C75, Reng & Resplank', tag: '#PENGIRIMAN' };
+// Contoh isi per jenis story. Kolom info: [label, isi]; label "Tanggal" diisi hari ini otomatis.
+const PRESETS = {
+  kirim:  { j1: 'PENGANTARAN', j2: 'BAJA RINGAN',   tag: '#PENGIRIMAN', info: [['Tujuan', 'Kabanjahe'], ['Muatan', 'C75, Reng & Resplank'], ['Tanggal', '']] },
+  kerja:  { j1: 'PENGERJAAN',  j2: 'PLAFON PVC',    tag: '#PROYEK',     info: [['Lokasi', 'Medan'], ['Tanggal', ''], ['', '']] },
+  pasang: { j1: 'PEMASANGAN',  j2: 'ATAP SPANDEK',  tag: '#PROYEK',     info: [['Lokasi', 'Binjai'], ['Tanggal', ''], ['', '']] }
+};
 
 const $ = id => document.getElementById(id);
 const cv = $('cv'), vid = $('vid');
 const S = store('story');
-const F = { judul2: $('fJudul2'), tujuan: $('fTujuan'), muatan: $('fMuatan'), tanggal: $('fTanggal'), tag: $('fTag') };
+const F = { j1: $('fJudul1'), j2: $('fJudul2'), tag: $('fTag'), l1: $('fL1'), v1: $('fV1'), l2: $('fL2'), v2: $('fV2'), l3: $('fL3'), v3: $('fV3') };
 
 // Pratinjau lebih kecil dari hasil ekspor supaya HP lambat tetap lancar.
 if (isLowEnd) { cv.width = 360; cv.height = 640; }
@@ -27,14 +32,33 @@ let clock0 = performance.now(), lastPaint = 0;
 const say = (t, err) => { const m = $('msg'); m.textContent = t; m.classList.toggle('err', !!err); };
 const prog = f => { const v = Math.max(0, Math.min(1, f)) * 100; $('prog').style.width = v.toFixed(1) + '%'; $('pct').textContent = Math.round(v) + '%'; };
 const today = () => { const d = new Date(); return `${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`; };
-const data = () => ({ judul2: F.judul2.value.trim(), tujuan: F.tujuan.value.trim(), muatan: F.muatan.value.trim(), tanggal: F.tanggal.value.trim(), tag: F.tag.value.trim() });
+const data = () => ({
+  judul1: F.j1.value.trim(), judul2: F.j2.value.trim(), tag: F.tag.value.trim(),
+  info: [1, 2, 3].map(i => ({ label: F['l' + i].value.trim(), value: F['v' + i].value.trim() }))
+});
 
-// --- Form: isian diingat, tanggal selalu hari ini
-for (const k of ['judul2', 'tujuan', 'muatan', 'tag']) {
-  F[k].value = S.get(k, DEF[k]);
-  F[k].addEventListener('input', () => S.set(k, F[k].value));
+// --- Form: isian diingat per HP; kolom berlabel "Tanggal" selalu hari ini
+const dateCols = () => { for (const i of [1, 2, 3]) if (/^tanggal$/i.test(F['l' + i].value.trim())) F['v' + i].value = today(); };
+function applyPreset(key) {
+  const p = PRESETS[key] || PRESETS.kirim;
+  F.j1.value = p.j1; F.j2.value = p.j2; F.tag.value = p.tag;
+  p.info.forEach(([l, v], i) => { F['l' + (i + 1)].value = l; F['v' + (i + 1)].value = v; });
+  dateCols();
+  for (const k in F) S.set(k, F[k].value);
 }
-F.tanggal.value = today();
+if (S.get('j1') === undefined) {
+  // Pertama kali, atau pindahan dari versi lama (judul2/tujuan/muatan)
+  const old = { j2: S.get('judul2'), v1: S.get('tujuan'), v2: S.get('muatan'), tag: S.get('tag') }; // baca sebelum ditimpa contoh
+  applyPreset('kirim');
+  for (const k in old) if (old[k] !== undefined) { F[k].value = old[k]; S.set(k, old[k]); }
+} else {
+  for (const k in F) F[k].value = S.get(k, '');
+  dateCols();
+}
+$('fPreset').value = PRESETS[S.get('preset')] ? S.get('preset') : 'kirim';
+for (const k in F) F[k].addEventListener('input', () => S.set(k, F[k].value));
+for (const i of [1, 2, 3]) F['l' + i].addEventListener('change', dateCols);
+$('fPreset').addEventListener('change', () => { S.set('preset', $('fPreset').value); applyPreset($('fPreset').value); resetResult(); });
 
 // --- Kualitas
 for (const [k, q] of Object.entries(QUALITY)) {
@@ -165,7 +189,8 @@ $('bExport').onclick = async () => {
       onProgress: (f, txt) => { prog(f); say(txt); }
     });
     prog(1);
-    last = { blob: r.blob, name: `story-pengantaran-${slug(d.tujuan)}.${r.ext}` };
+    const where = (d.info.find(x => x.value && !/^tanggal$/i.test(x.label)) || {}).value || d.judul2;
+    last = { blob: r.blob, name: `story-${slug(d.judul1 || 'video')}-${slug(where)}.${r.ext}` };
     let m = `Selesai: ${r.w}×${r.h}, ${r.fps} fps, ${(r.blob.size / 1048576).toFixed(1)} MB.`;
     if (r.downgraded) m += ' HP ini tidak mendukung 1080p, hasil dibuat 720p.';
     if ($('cAudio').checked && !r.audio) m += r.audioWhy === 'nosound' ? ' Suara tidak bisa diambil dari video ini (mungkin videonya tanpa suara).' : ' Browser ini belum bisa menyertakan suara.';
